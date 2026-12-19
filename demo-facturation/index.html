@@ -112,10 +112,11 @@ const CATALOGS={
 const MODULES=[['credits','Dettes des clients','Qui me doit de l\'argent, rappels WhatsApp',true],
  ['stock','Stock','Alerte quand un article est presque fini',false],['team','Plusieurs vendeurs','Un accès par employé',false],['pay','Wave et Orange Money','Encaisser et suivre les paiements',false]];
 const newDraft=()=>({client:'',phone:'',cart:{},step:0,mode:'full',paid:''});
-function seedShop(type,name,withDemo){
+const tlabel=x=>(x.typeLabel||'').trim()||CATALOGS[x.type].label;
+function seedShop(type,name,withDemo,typeLabel){
  const c=CATALOGS[type],products=c.products.map((p,i)=>({id:'p'+i,name:p[0],price:p[1]}));
  const clients=withDemo?c.clients.map(x=>({name:x[0],phone:x[1]})):[];let invoices=[];
- if(withDemo){
+ if(withDemo&&c.clients.length){
   const mk=(ago,ci,items,paid)=>{const lines=items.map(([pi,q])=>({name:products[pi].name,qty:q,price:products[pi].price}));
    const total=lines.reduce((s,l)=>s+l.qty*l.price,0);return{date:daysAgo(ago),client:clients[ci].name,phone:clients[ci].phone,lines,total,payments:paid>0?[{date:daysAgo(ago),amount:Math.min(paid,total)}]:[]}};
   const raw=type==='laverie'
@@ -123,7 +124,7 @@ function seedShop(type,name,withDemo){
    :[mk(6,0,[[0,10],[1,4]],1e9),mk(5,1,[[2,1],[5,2]],20000),mk(3,2,[[0,40],[1,20],[6,5]],100000),mk(2,0,[[3,3],[7,2]],0),mk(1,1,[[4,1],[6,3]],1e9),mk(0,2,[[0,5]],10000)];
   invoices=raw.map((v,i)=>({...v,num:'FAC-'+String(i+1).padStart(3,'0')}));
  }
- return{id:'s'+Date.now()+Math.floor(Math.random()*1000),name:name||c.shop,type,phone:'',products,clients,invoices,draft:newDraft(),modules:{credits:true,stock:false,team:false,pay:false}};
+ return{id:'s'+Date.now()+Math.floor(Math.random()*1000),name:name||c.shop,type,typeLabel:typeLabel||'',phone:'',products,clients,invoices,draft:newDraft(),modules:{credits:true,stock:false,team:false,pay:false}};
 }
 let S;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
@@ -145,7 +146,7 @@ function nav(){const m=sh().modules,t=[['home','Accueil'],['hist','Factures'],..
  document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;setSub=null;render()})}
 function head(){const s=sh();
  $('hname').innerHTML=S.shops.length>1?`<select id="swap" aria-label="Changer de boutique">${S.shops.map(x=>`<option value="${x.id}" ${x.id===s.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:`<h1>${esc(s.name)}</h1>`;
- $('hsub').textContent=CATALOGS[s.type].label+' · '+new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+ $('hsub').textContent=tlabel(s)+' · '+new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
  $('art').innerHTML=baobabSVG('#fff');const w=$('swap');if(w)w.onchange=()=>{S.cur=w.value;save();tab='home';setSub=null;render()}}
 function render(){const m=sh().modules;if(tab==='debt'&&!m.credits)tab='home';
  $('barSlot').innerHTML='';head();nav();({home:vHome,new:vNew,hist:vHist,debt:vDebt,set:vSet})[tab]();window.scrollTo(0,0)}
@@ -221,7 +222,7 @@ function drawInvoice(i){
  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');
  c.fillStyle='#fff';c.fillRect(0,0,W,H);c.fillStyle='#1d5c3a';c.fillRect(0,0,W,150);
  drawBaobab(c,P-6,30,92,'#fff');c.textBaseline='alphabetic';c.textAlign='left';c.fillStyle='#fff';c.font=`700 34px ${F}`;c.fillText(fit(c,s.name,W-P*2-120),P+104,72);
- c.font=`400 22px ${F}`;c.globalAlpha=.85;c.fillText(CATALOGS[s.type].label+(s.phone?' · '+s.phone:''),P+104,108);c.globalAlpha=1;
+ c.font=`400 22px ${F}`;c.globalAlpha=.85;c.fillText(fit(c,tlabel(s)+(s.phone?' · '+s.phone:''),W-P*2-120),P+104,108);c.globalAlpha=1;
  let y=206;c.fillStyle='#1c1b17';c.font=`700 40px ${F}`;c.fillText('FACTURE',P,y+30);
  c.font=`600 26px ${F}`;c.textAlign='right';c.fillText(i.num,W-P,y+16);c.fillStyle='#68665d';c.font=`400 22px ${F}`;c.fillText(dfr(i.date),W-P,y+48);
  c.textAlign='left';y+=96;c.fillStyle='#68665d';c.font=`600 18px ${F}`;c.fillText('CLIENT',P,y);
@@ -296,20 +297,23 @@ function vSet(){
   <button class="r chev" data-s="plan"><span><b>Abonnement et fonctions</b><br><span class="mute sm">${fmt(PRICE)} par mois et par boutique</span></span></button></div>`;
   document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{setSub=b.dataset.s;vSet()});return}
  if(sub==='shop'){
-  V().innerHTML=`${back}<div class="box"><label>Nom de la boutique</label><input id="sn" value="${esc(s.name)}"><label>Numéro affiché sur les factures</label><input id="sp" inputmode="tel" value="${esc(s.phone)}" placeholder="77 123 45 67">
+  V().innerHTML=`${back}<div class="box"><label>Nom de la boutique</label><input id="sn" value="${esc(s.name)}">
+  ${s.type==='boutique'?`<label>Type de commerce</label><input id="sc" value="${esc(s.typeLabel)}" placeholder="Ex. Boulangerie, salon de coiffure" maxlength="40">`:''}<label>Numéro affiché sur les factures</label><input id="sp" inputmode="tel" value="${esc(s.phone)}" placeholder="77 123 45 67">
   <div class="stack" style="margin-top:1rem"><button class="btn p" id="sv">Enregistrer</button></div></div>
   <div class="stack"><button class="btn s" id="rs">Recharger les données de démo</button>${n>1?'<button class="btn d" id="del">Supprimer cette boutique</button>':''}</div>`;bind();
-  $('sv').onclick=()=>{s.name=$('sn').value.trim()||s.name;s.phone=$('sp').value.trim();save();setSub=null;render()};
-  $('rs').onclick=()=>{if(confirm('Recharger les données de démo ? Les factures de cette boutique seront effacées.')){const x=seedShop(s.type,s.name,true);x.id=s.id;S.shops[S.shops.indexOf(s)]=x;save();tab='home';setSub=null;render()}};
+  $('sv').onclick=()=>{s.name=$('sn').value.trim()||s.name;if($('sc'))s.typeLabel=$('sc').value.trim();s.phone=$('sp').value.trim();save();setSub=null;render()};
+  $('rs').onclick=()=>{if(confirm('Recharger les données de démo ? Les factures de cette boutique seront effacées.')){const x=seedShop(s.type,s.name,true,s.typeLabel);x.id=s.id;S.shops[S.shops.indexOf(s)]=x;save();tab='home';setSub=null;render()}};
   if(n>1)$('del').onclick=()=>{if(confirm('Supprimer « '+s.name+' » et toutes ses factures ?')){S.shops=S.shops.filter(x=>x!==s);S.cur=S.shops[0].id;save();setSub=null;render()}};return}
  if(sub==='shops'){
-  V().innerHTML=`${back}<div class="rows">${S.shops.map(x=>`<div class="r"><span><b>${esc(x.name)}</b><br><span class="mute sm">${CATALOGS[x.type].label} · ${x.invoices.length} facture${x.invoices.length>1?'s':''}</span></span>
+  V().innerHTML=`${back}<div class="rows">${S.shops.map(x=>`<div class="r"><span><b>${esc(x.name)}</b><br><span class="mute sm">${esc(tlabel(x))} · ${x.invoices.length} facture${x.invoices.length>1?'s':''}</span></span>
   ${x.id===s.id?'<b class="green sm">Boutique ouverte</b>':`<button class="btn s sm" data-go="${x.id}">Ouvrir</button>`}</div>`).join('')}</div>
   <h2>Ajouter une boutique</h2><div class="box"><label>Nom</label><input id="nn" placeholder="Ex. Quincaillerie Médina"><label>Type de commerce</label>
   <select class="f" id="nt">${Object.entries(CATALOGS).map(([k,c])=>`<option value="${k}">${c.label}</option>`).join('')}</select>
+  <div id="ncw" hidden><label>Précisez le commerce</label><input id="nc" placeholder="Ex. Boulangerie, salon de coiffure, boutique de téléphones" maxlength="40"></div>
   <div style="margin-top:1rem"><button class="btn p" id="nb">Ajouter la boutique</button></div></div>`;bind();
+  $('nt').onchange=()=>{$('ncw').hidden=$('nt').value!=='boutique';if(!$('ncw').hidden)$('nc').focus()};
   document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{S.cur=b.dataset.go;save();setSub=null;tab='home';render()});
-  $('nb').onclick=()=>{const x=seedShop($('nt').value,$('nn').value.trim()||null,false);S.shops.push(x);S.cur=x.id;save();setSub=null;tab='home';render()};return}
+  $('nb').onclick=()=>{const t=$('nt').value,x=seedShop(t,$('nn').value.trim()||null,false,t==='boutique'?$('nc').value.trim():'');S.shops.push(x);S.cur=x.id;save();setSub=null;tab='home';render()};return}
  if(sub==='items'){
   V().innerHTML=`${back}<div class="rows">${s.products.map((p,k)=>`<div class="r"><span><b>${esc(p.name)}</b><br><span class="mute sm">${fmt(p.price)}</span></span><button class="btn d sm" data-x="${k}">Retirer</button></div>`).join('')||'<div class="r mute">Aucun article.</div>'}</div>
   <h2>Ajouter un article</h2><div class="box"><label>Nom</label><input id="an" placeholder="Ex. Ciment (sac 50 kg)"><label>Prix en F CFA</label><input id="ap" type="number" min="0" inputmode="numeric">
